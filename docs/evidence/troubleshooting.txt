@@ -1,0 +1,132 @@
+Captured on Thu Dec 17 04:38:01 PM IST 2026 on host Parth
+
+######## SCENARIO 1: application service stopped ########
+
+--- Baseline: everything works
+
+$ curl -sS -i --max-time 5 http://127.0.0.1/health
+HTTP/1.1 200 OK
+Server: nginx/1.24.0 (Ubuntu)
+Date: Thu, 17 Dec 2026 11:08:01 GMT
+Content-Type: application/json
+Content-Length: 16
+Connection: keep-alive
+
+{"status":"ok"}
+
+--- BREAK: stop the app
+
+$ systemctl stop devops-endterm
+
+--- SYMPTOM: nginx answers, but with 502
+
+$ curl -sS -i --max-time 5 http://127.0.0.1/health
+HTTP/1.1 502 Bad Gateway
+Server: nginx/1.24.0 (Ubuntu)
+Date: Thu, 17 Dec 2026 11:08:01 GMT
+Content-Type: text/html
+Content-Length: 166
+Connection: keep-alive
+
+<html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+<hr><center>nginx/1.24.0 (Ubuntu)</center>
+</body>
+</html>
+
+--- DIAGNOSE 1: is anything listening on 8000?
+
+$ ss -tlnp | grep ':8000 ' || echo 'nothing is listening on 8000'
+nothing is listening on 8000
+
+--- DIAGNOSE 2: is the service running?
+
+$ systemctl is-active devops-endterm
+inactive
+
+--- DIAGNOSE 3: what does nginx say?
+
+$ tail -n 2 /var/log/nginx/error.log
+2026/12/17 14:39:43 [notice] 6922#6922: using inherited sockets from "5;6;"
+2026/12/17 16:38:01 [error] 9945#9945: *11 connect() failed (111: Connection refused) while connecting to upstream, client: 127.0.0.1, server: _, request: "GET /health HTTP/1.1", upstream: "http://127.0.0.1:8000/health", host: "127.0.0.1"
+
+--- FIX: start the service
+
+$ systemctl start devops-endterm
+
+--- CONFIRM
+
+$ curl -sS -i --max-time 5 http://127.0.0.1/health
+HTTP/1.1 200 OK
+Server: nginx/1.24.0 (Ubuntu)
+Date: Thu, 17 Dec 2026 11:08:04 GMT
+Content-Type: application/json
+Content-Length: 16
+Connection: keep-alive
+
+{"status":"ok"}
+
+
+######## SCENARIO 2: port 80 blocked ########
+
+--- BREAK: drop all traffic to port 80
+
+$ iptables -I INPUT -p tcp --dport 80 -j DROP
+
+--- SYMPTOM: the request hangs and times out
+
+$ curl -sS -i --max-time 5 http://127.0.0.1/health
+curl: (28) Connection timed out after 5005 milliseconds
+
+--- DIAGNOSE 1: is nginx running?
+
+$ systemctl is-active nginx
+active
+
+--- DIAGNOSE 2: is it listening on 80?
+
+$ ss -tlnp | grep ':80 '
+LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=9945,fd=5),("nginx",pid=9944,fd=5),("nginx",pid=9943,fd=5),("nginx",pid=9941,fd=5))
+LISTEN 0      511             [::]:80           [::]:*    users:(("nginx",pid=9945,fd=6),("nginx",pid=9944,fd=6),("nginx",pid=9943,fd=6),("nginx",pid=9941,fd=6))
+
+--- DIAGNOSE 3: does the app work if nginx is bypassed?
+
+$ curl -sS -i --max-time 5 http://127.0.0.1:8000/health
+HTTP/1.1 200 OK
+Server: gunicorn
+Date: Thu, 17 Dec 2026 11:08:09 GMT
+Connection: close
+Content-Type: application/json
+Content-Length: 16
+
+{"status":"ok"}
+
+--- DIAGNOSE 4: both are fine, so look at the packet filter
+
+$ iptables -L INPUT -n -v --line-numbers | head -n 8
+Chain INPUT (policy DROP 0 packets, 0 bytes)
+num   pkts bytes target     prot opt in     out     source               destination         
+1        5   300 DROP       6    --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:80
+2    11764 9521K ufw-before-logging-input  0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+3    11764 9521K ufw-before-input  0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+4       81  7115 ufw-after-input  0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+5       81  7115 ufw-after-logging-input  0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+6       81  7115 ufw-reject-input  0    --  *      *       0.0.0.0/0            0.0.0.0/0           
+
+--- FIX: delete the DROP rule
+
+$ iptables -D INPUT -p tcp --dport 80 -j DROP
+
+--- CONFIRM
+
+$ curl -sS -i --max-time 5 http://127.0.0.1/health
+HTTP/1.1 200 OK
+Server: nginx/1.24.0 (Ubuntu)
+Date: Thu, 17 Dec 2026 11:08:09 GMT
+Content-Type: application/json
+Content-Length: 16
+Connection: keep-alive
+
+{"status":"ok"}

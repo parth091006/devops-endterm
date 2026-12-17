@@ -1,0 +1,142 @@
+Captured on Thu Dec 17 04:36:23 PM IST 2026 on host Parth
+
+
+######## A. Service user, permissions, service status ########
+
+$ id appuser
+uid=997(appuser) gid=984(appuser) groups=984(appuser)
+
+$ ls -la /opt/devops-endterm /etc/devops-endterm
+/etc/devops-endterm:
+total 28
+drwxr-x---   2 root appuser  4096 Dec 17 16:33 .
+drwxr-xr-x 150 root root    12288 Dec 17 14:56 ..
+-rw-r-----   1 root appuser   183 Dec 17 14:39 app.env
+-rw-r-----   1 root appuser   148 Dec 17 16:33 config.json
+-rw-r-----   1 root appuser   129 Dec 17 16:33 monitor.conf
+
+/opt/devops-endterm:
+total 24
+drwxr-xr-x 6 root    root    4096 Dec 17 14:39 .
+drwxr-xr-x 4 root    root    4096 Dec 17 14:39 ..
+drwxr-x--- 3 root    appuser 4096 Dec 17 16:33 app
+drwxr-x--- 2 appuser appuser 4096 Dec 17 16:33 data
+drwxr-xr-x 2 root    root    4096 Dec 17 16:33 scripts
+drwxr-xr-x 5 root    root    4096 Dec 17 14:39 venv
+
+$ systemctl status devops-endterm --no-pager -n 0
+● devops-endterm.service - DevOps endterm task-list app (gunicorn)
+     Loaded: loaded (/etc/systemd/system/devops-endterm.service; enabled; preset: enabled)
+     Active: active (running) since Thu 2026-12-17 16:33:16 IST; 3min 6s ago
+   Main PID: 9366 (gunicorn)
+      Tasks: 3 (limit: 5692)
+     Memory: 35.0M (peak: 35.5M)
+        CPU: 393ms
+     CGroup: /system.slice/devops-endterm.service
+             ├─9366 /opt/devops-endterm/venv/bin/python3 /opt/devops-endterm/venv/bin/gunicorn --preload --workers 2 --bind 127.0.0.1:8000 app:app
+             ├─9498 /opt/devops-endterm/venv/bin/python3 /opt/devops-endterm/venv/bin/gunicorn --preload --workers 2 --bind 127.0.0.1:8000 app:app
+             └─9504 /opt/devops-endterm/venv/bin/python3 /opt/devops-endterm/venv/bin/gunicorn --preload --workers 2 --bind 127.0.0.1:8000 app:app
+
+$ ps -o user,pid,cmd -u appuser
+USER         PID CMD
+appuser     9366 /opt/devops-endterm/venv/bin/python3 /opt/devops-endterm/venv/bin/gunicorn --preload --workers 2 --bind 127.0.0.1:8000 app:app
+appuser     9498 /opt/devops-endterm/venv/bin/python3 /opt/devops-endterm/venv/bin/gunicorn --preload --workers 2 --bind 127.0.0.1:8000 app:app
+appuser     9504 /opt/devops-endterm/venv/bin/python3 /opt/devops-endterm/venv/bin/gunicorn --preload --workers 2 --bind 127.0.0.1:8000 app:app
+
+
+######## B. App behind nginx ########
+
+$ curl -sS -i http://localhost/health
+HTTP/1.1 200 OK
+Server: nginx/1.24.0 (Ubuntu)
+Date: Thu, 17 Dec 2026 11:06:23 GMT
+Content-Type: application/json
+Content-Length: 16
+Connection: keep-alive
+
+{"status":"ok"}
+
+$ ss -tlnp | grep -E ':(22|80|8000) '
+LISTEN 0      2048       127.0.0.1:8000      0.0.0.0:*    users:(("gunicorn",pid=9504,fd=5),("gunicorn",pid=9498,fd=5),("gunicorn",pid=9366,fd=5))               
+LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=9945,fd=5),("nginx",pid=9944,fd=5),("nginx",pid=9943,fd=5),("nginx",pid=9941,fd=5))
+LISTEN 0      4096         0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=12247,fd=3),("systemd",pid=1,fd=400))                                               
+LISTEN 0      511             [::]:80           [::]:*    users:(("nginx",pid=9945,fd=6),("nginx",pid=9944,fd=6),("nginx",pid=9943,fd=6),("nginx",pid=9941,fd=6))
+LISTEN 0      4096            [::]:22           [::]:*    users:(("sshd",pid=12247,fd=4),("systemd",pid=1,fd=401))                                               
+
+
+######## C. Firewall ########
+
+$ ufw status verbose
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), disabled (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW IN    Anywhere                  
+80/tcp                     ALLOW IN    Anywhere                  
+443/tcp                    ALLOW IN    Anywhere                  
+22/tcp (v6)                ALLOW IN    Anywhere (v6)             
+80/tcp (v6)                ALLOW IN    Anywhere (v6)             
+443/tcp (v6)               ALLOW IN    Anywhere (v6)             
+
+
+
+######## D. SSH hardening ########
+
+$ sshd -T | grep -E '^(pubkeyauthentication|passwordauthentication|permitrootlogin) '
+permitrootlogin no
+pubkeyauthentication yes
+passwordauthentication no
+
+$ sudo -u parth0910 -H ssh -o BatchMode=yes parth0910@localhost 'echo key login works'
+key login works
+
+$ sudo -u parth0910 -H ssh -o BatchMode=yes -o PubkeyAuthentication=no -o PreferredAuthentications=password parth0910@localhost true
+parth0910@localhost: Permission denied (publickey).
+(The command above is expected to fail: password login is disabled.)
+
+
+######## E. Network checks ########
+
+$ ping -c 3 -W 2 8.8.8.8
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+64 bytes from 8.8.8.8: icmp_seq=1 ttl=120 time=7.14 ms
+64 bytes from 8.8.8.8: icmp_seq=2 ttl=120 time=4.50 ms
+64 bytes from 8.8.8.8: icmp_seq=3 ttl=120 time=5.27 ms
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2004ms
+rtt min/avg/max/mdev = 4.501/5.636/7.139/1.107 ms
+
+$ dig github.com +noall +answer
+github.com.		10	IN	A	135.235.149.144
+
+
+######## F. Health check and timer ########
+
+$ sudo -u appuser /opt/devops-endterm/scripts/healthcheck.sh
+2026-12-17 16:36:26 [OK   ] Disk usage 69% (threshold 80%)
+2026-12-17 16:36:26 [OK   ] Memory usage 32% (threshold 80%)
+2026-12-17 16:36:27 [OK   ] CPU usage 7% (threshold 85%)
+2026-12-17 16:36:27 [OK   ] App responded on http://127.0.0.1:8000/health (HTTP 200)
+
+$ systemctl list-timers healthcheck.timer --no-pager
+NEXT                            LEFT LAST                              PASSED UNIT              ACTIVATES
+Thu 2026-12-17 16:40:00 IST 3min 32s Thu 2026-12-17 16:35:03 IST 1min 24s ago healthcheck.timer healthcheck.service
+
+1 timers listed.
+Pass --all to see loaded but inactive timers, too.
+
+$ tail -n 10 /var/log/devops-endterm/health.log
+2026-12-17 16:30:02 [OK   ] CPU usage 83% (threshold 85%)
+2026-12-17 16:30:02 [OK   ] App responded on http://127.0.0.1:8000/health (HTTP 200)
+2026-12-17 16:35:03 [OK   ] Disk usage 69% (threshold 80%)
+2026-12-17 16:35:03 [OK   ] Memory usage 33% (threshold 80%)
+2026-12-17 16:35:04 [OK   ] CPU usage 25% (threshold 85%)
+2026-12-17 16:35:04 [OK   ] App responded on http://127.0.0.1:8000/health (HTTP 200)
+2026-12-17 16:36:26 [OK   ] Disk usage 69% (threshold 80%)
+2026-12-17 16:36:26 [OK   ] Memory usage 32% (threshold 80%)
+2026-12-17 16:36:27 [OK   ] CPU usage 7% (threshold 85%)
+2026-12-17 16:36:27 [OK   ] App responded on http://127.0.0.1:8000/health (HTTP 200)
