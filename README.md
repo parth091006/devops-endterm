@@ -1,6 +1,6 @@
 # DevOps Endterm Project
 
-Project status: in development
+Project status: health monitoring added
 
 ## Purpose
 Deploys a small Flask task-list app on Ubuntu 24.04 the way it would run in production:

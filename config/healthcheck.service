@@ -1,0 +1,7 @@
+[Unit]
+Description=Server and app health check
+
+[Service]
+Type=oneshot
+User=appuser
+ExecStart=/opt/devops-endterm/scripts/healthcheck.sh
