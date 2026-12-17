@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ app_title }}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; color: #1f2937; }
+    form.add { display: flex; gap: .5rem; }
+    input { flex: 1; padding: .5rem; border: 1px solid #cbd5e1; border-radius: 6px; }
+    button { padding: .5rem 1rem; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+    ul { list-style: none; padding: 0; }
+    li { display: flex; justify-content: space-between; align-items: center; padding: .5rem 0; border-bottom: 1px solid #e5e7eb; }
+  </style>
+</head>
+<body>
+  <h1>{{ app_title }}</h1>
+  <p>{{ welcome_message }}</p>
+  <form class="add" method="post" action="/add">
+    <input name="title" placeholder="New task" required maxlength="{{ max_title_length }}">
+    <button>Add</button>
+  </form>
+  <ul>
+    {% for id, title in tasks %}
+    <li>{{ title }} <form method="post" action="/delete/{{ id }}"><button>Done</button></form></li>
+    {% endfor %}
+  </ul>
+</body>
+</html>
