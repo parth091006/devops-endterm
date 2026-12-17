@@ -1,0 +1,5 @@
+{
+  "app_title": "DevOps Task List",
+  "welcome_message": "Deployed with systemd, gunicorn and nginx on Ubuntu 24.04.",
+  "max_title_length": 200
+}
