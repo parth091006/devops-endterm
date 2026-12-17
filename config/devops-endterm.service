@@ -1,0 +1,17 @@
+[Unit]
+Description=DevOps endterm task-list app (gunicorn)
+After=network.target
+
+[Service]
+User=appuser
+Group=appuser
+WorkingDirectory=/opt/devops-endterm/app
+EnvironmentFile=/etc/devops-endterm/app.env
+ExecStart=/opt/devops-endterm/venv/bin/gunicorn --preload --workers ${APP_WORKERS} --bind ${APP_HOST}:${APP_PORT} app:app
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
