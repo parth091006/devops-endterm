@@ -1,6 +1,6 @@
 # DevOps Endterm Project
 
-Project status: automated setup added
+Project status: health monitoring and automated setup added
 
 ## Purpose
 Deploys a small Flask task-list app on Ubuntu 24.04 the way it would run in production:
